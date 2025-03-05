@@ -16,7 +16,6 @@ using SIPSorcery.SIP.App;
 
 using System.ClientModel;
 using System.Net;
-
 using TinyJson;
 
 using ILogger = Microsoft.Extensions.Logging.ILogger;
@@ -190,9 +189,16 @@ internal class Program
         conversation.StartResponse(ctsQuitter.Token);
         return conversation;
     }
-
     private static async Task HandlePhoneCall(PhoneCall session, CancellationTokenSource ctsQuitter)
     {
+        if (Intercept(session))
+        {
+            await HandlePhoneCall2(session, ctsQuitter);
+        }
+    }
+    private static async Task HandlePhoneCall2(PhoneCall session, CancellationTokenSource ctsQuitter)
+    {
+
         using RealtimeConversationSession? conversation = await NewAssistantAsync(ctsQuitter);
 
         AudioPlayer plr_toCaller = new AudioPlayer(ctsQuitter.Token, 8000, "plr_toCaller");
@@ -269,7 +275,6 @@ internal class Program
             };
             mre.Set();
         };
-
 
 
         var res = await session.userAgent.Answer(session.uas, session.voipMediaSession);
@@ -422,5 +427,47 @@ internal class Program
             }
         }
         session.uas.Hangup(session.uas.IsHungup);
+    }
+    static bool Intercept(PhoneCall call)
+    {
+        bool cancelled = false;
+        var from = call.uas.ClientTransaction.TransactionRequestFrom;
+        logger.LogInformation($"Call From {from.Fmt()}");
+        logger.LogInformation($"Press ESC to ignore call, any other key to answer it");
+
+        void onCallCancelled(ISIPServerUserAgent uas, SIPRequest req)
+        {
+            call.uas.CallCancelled -= onCallCancelled;
+            logger.LogInformation($"Call From {from.Fmt()} cancelled");
+            cancelled = true;
+        }
+        call.uas.CallCancelled += onCallCancelled;
+
+        //flush input buffer
+        while (Console.KeyAvailable)
+        {
+            ConsoleKeyInfo key = Console.ReadKey(true);
+        }
+        while (true)
+        {
+            if (cancelled)
+            {
+                return false;
+            }
+            if (Console.KeyAvailable)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+                switch (key.Key)
+                {
+                    case ConsoleKey.Escape:
+                        logger.LogInformation("Ignoring Call");
+                        return false;
+                    default:
+                        logger.LogInformation("Answering Call");
+                        return true;
+                }
+            }
+            Thread.Sleep(100);
+        }
     }
 }

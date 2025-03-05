@@ -4,14 +4,26 @@ using NAudio.Wave.Compression;
 using OpenAI.RealtimeConversation;
 
 using SafeConfig;
-
+using SIPSorcery.SIP;
 using System.Text;
 
 namespace FunkyPhone
 {
     internal static class ExtensionMethods
     {
-       
+        public static string Fmt(this SIPUserField user)
+        {
+            return user.ToString();
+            var pms = "";
+            if (user.Parameters.Count > 0)
+            {
+                if (user.Parameters.Count != 1 || user.Parameters.GetKeys().First() != "tag")
+                {
+                    pms = user.Parameters.ToString();
+                }
+            }
+            return $"\"{user.Name}\" <{user.URI}>{pms}";
+        }
         public static string GetCfgValue(this ConfigManager cm, string key, string defaultValue, string pmpt, bool reset)
         {
             var val = cm.Get<string>(key);
